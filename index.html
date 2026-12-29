@@ -27,11 +27,16 @@ h1{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:16px;margin
 #mapa{cursor:pointer}#grande{position:fixed;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,90vh);max-width:94vw;object-fit:contain;border:3px solid #fff;border-radius:22px;cursor:pointer}
 #grande[hidden]{display:none}
 #voo{left:12px;bottom:calc(92px + env(safe-area-inset-bottom,0px));display:none}#voo[data-tipo=aviao],#voo[data-tipo=heli]{display:flex}
+#joy{display:none;position:fixed;left:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;background:#1d2c4777;border:2px solid #ffffff55;touch-action:none}
+#joy i{position:absolute;left:38px;top:38px;width:54px;height:54px;border-radius:50%;background:#f4f7ffcc;pointer-events:none}
+#ape{right:12px;display:none;grid-template-columns:repeat(2,68px)}#ape button{width:68px;height:68px;border-radius:50%;line-height:1}
 </style></head><body>
 <h1>Curva Zero</h1>
 <div id="gar"><div id="nome" aria-live="polite"></div><div class="row" id="carros"></div><div class="row" id="cores"></div><button id="go">Passear</button></div>
 <div id="hud"><canvas id="mapa" width="150" height="150" aria-label="Mapa"></canvas><canvas id="grande" width="400" height="560" hidden aria-label="Mapa grande, toque para fechar"></canvas><div id="info"></div><div id="vel"></div>
-<div id="top"><button data-a="c">Câmera</button><button data-a="l">Faróis</button><button data-a="n">Noite</button><button id="chuva">Chuva</button><button data-a="g">Garagem</button></div>
+<div id="top"><button data-a="c">Câmera</button><button data-a="l">Faróis</button><button data-a="n">Noite</button><button id="chuva">Chuva</button><button data-a="g">Garagem</button><button data-a="f" id="sair">Sair do carro (F)</button></div>
+<div id="joy" aria-label="Analógico de andar"><i></i></div>
+<div class="pad" id="ape"><button id="soco" aria-label="Bater">👊</button><button data-a="f" aria-label="Entrar no carro">🚗</button><button data-k="shift" aria-label="Correr">🏃</button><button data-k=" " aria-label="Pular">⤒<br><small>Pular</small></button></div>
 <div class="pad" style="left:12px"><button data-k="a" aria-label="Esquerda">◀</button><button data-k="d" aria-label="Direita">▶</button></div>
 <div class="pad" id="voo" data-tipo=""><button data-k="e" aria-label="Subir">⤒</button><button data-k="z" aria-label="Descer">⤓</button></div>
 <div class="pad" style="right:12px"><button data-k="s" aria-label="Frear e ré">▼</button><button data-k="w" aria-label="Acelerar">▲</button></div></div>
@@ -151,15 +156,93 @@ $('#nome').textContent=`${nome}, até ${vm} km/h`;document.querySelectorAll('#ca
 for(const[t,n]of[['aviao','Avião'],['heli','Helicóptero'],['jet','Jet ski']]){const b=document.createElement('button');b.textContent=n;b.dataset.i=t;b.onclick=()=>{montaVeic(t);zera()};$('#carros').append(b)}
 CORES.forEach(c=>{const b=document.createElement('button');b.className='cor';b.style.background=c;b.setAttribute('aria-label','Pintura '+c);b.onclick=()=>tinta.color.set(c).convertSRGBToLinear();$('#cores').append(b)});tinta.color.convertSRGBToLinear();
 let x,z,h,vx,vz,st=0,joga=false,cam=0,luz=false,noite=false,tv=0,meio=false,melhor=0,ac,osc,gan;
-function zera(){if(window.restaura){restaura();yc=null;afunda=0;arf=rol=0}x=-1.9;z=0;h=0;vx=vz=0;tv=0;meio=false;if(veic)partida()}
+
+// ===== DESCER DO CARRO E ANDAR A PÉ =====
+let ape=null,aviso='',avisoT=0;
+const boneco=new T.Group(),membros=[];S.add(boneco);boneco.visible=false;
+{const pele=std(0xd9a074),camisa=std(0xff6a13,.7),calca=std(0x24344f),sapato=std(0x14161b),cabelo=std(0x2a1a0e);
+const bloco=(w,h_,d,m,x_,y_,z_,pai=boneco)=>mesh(new T.BoxGeometry(w,h_,d),m,x_,y_,z_,pai),junta_=(pai,x_,y_)=>{const g=new T.Group();g.position.set(x_,y_,0);pai.add(g);return g};
+bloco(.5,.66,.27,camisa,0,1.17,0);bloco(.3,.3,.3,pele,0,1.69,0);bloco(.32,.1,.32,cabelo,0,1.87,0);
+for(const l of[-1,1]){const perna=junta_(boneco,l*.13,.85);bloco(.19,.42,.2,calca,0,-.2,0,perna);const joelho=junta_(perna,0,-.41);bloco(.17,.4,.18,calca,0,-.19,0,joelho);bloco(.2,.1,.3,sapato,0,-.39,.04,joelho);
+const braco=junta_(boneco,l*.33,1.45);bloco(.13,.34,.15,camisa,0,-.15,0,braco);const cot=junta_(braco,0,-.32);bloco(.12,.32,.13,pele,0,-.14,0,cot);membros.push({perna,joelho,braco,cot,l})}}
+boneco.rotation.order='YXZ';
+// ----- socos e atropelamentos -----
+function soco(){if(!ape||ape.nada||ape.soco>0)return;ape.soco=.4}
+function derruba(p,px,py,pz,vx_,vz_,sobe){p.q={t:5,x:px,y:py,z:pz,vx:vx_,vy:sobe,vz:vz_,giro:0,h:Math.atan2(-vx_,-vz_)};estrondo(5)}
+// verifica se o carro ou o soco acertou um NPC em pé
+function toca(p,px,py,pz){
+const v=Math.hypot(eu.vx||0,eu.vz||0),c=Math.cos(eu.h),s_=Math.sin(eu.h),dx=px-eu.x,dz=pz-eu.z,u=car.userData;
+if(!veic&&Math.abs(dx*c-dz*s_)<u.hw+.35&&Math.abs(dx*s_+dz*c)<u.hl+.35&&v>2.5){derruba(p,px,py,pz,eu.vx*1.1+(Math.random()-.5)*3,eu.vz*1.1+(Math.random()-.5)*3,Math.min(8,2.5+v*.2));return}
+if(ape&&ape.soco>.12&&ape.soco<.3){const ax=px-ape.x,az=pz-ape.z,d=Math.hypot(ax,az)||1;if(d<1.7&&(ax*Math.sin(ape.h)+az*Math.cos(ape.h))/d>.3)derruba(p,px,py,pz,ax/d*5,az/d*5,3)}}
+// NPC caído: voa, cai deitado e depois levanta
+function caindo(p,dt){const q=p.q;q.t-=dt;q.vy-=16*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;const chao_=Math.max(solo(q.x,q.z),nivel(q.x,q.z)-.1)+.15;
+if(q.y<=chao_){q.y=chao_;q.vy=0;const f=Math.exp(-dt*7);q.vx*=f;q.vz*=f}
+q.giro=Math.max(-1.5708,q.giro-dt*7);if(q.t<.6)q.giro=-1.5708*q.t/.6;return q}
+const joy={x:0,y:0,id:null};
+function soltaJoy(){joy.x=joy.y=0;joy.id=null;$('#joy i').style.transform=''}
+function mexeJoy(e){const b=$('#joy').getBoundingClientRect();let x_=(e.clientX-b.left-b.width/2)/45,y_=(e.clientY-b.top-b.height/2)/45;const m=Math.hypot(x_,y_);if(m>1){x_/=m;y_/=m}joy.x=x_;joy.y=y_;$('#joy i').style.transform=`translate(${x_*40}px,${y_*40}px)`}
+$('#joy').onpointerdown=e=>{joy.id=e.pointerId;$('#joy').setPointerCapture(e.pointerId);mexeJoy(e)};
+$('#joy').onpointermove=e=>{if(e.pointerId==joy.id)mexeJoy(e)};
+$('#joy').onpointerup=$('#joy').onpointercancel=soltaJoy;
+// arrastar o dedo na tela gira a câmera
+{let id=null,ux=0;const tela=R.domElement;tela.addEventListener('pointerdown',e=>{if(ape&&id===null){id=e.pointerId;ux=e.clientX;tela.setPointerCapture(id)}});
+tela.addEventListener('pointermove',e=>{if(e.pointerId!==id||!ape)return;ape.cam-=(e.clientX-ux)*.008;ux=e.clientX});
+const fim=e=>{if(e.pointerId===id)id=null};tela.addEventListener('pointerup',fim);tela.addEventListener('pointercancel',fim)}
+function avisa(t){aviso=t;avisoT=2}
+function rotulos(){$('#sair').textContent=ape?'Entrar no carro (F)':'Sair do carro (F)';$('#ape').style.display=ape?'grid':'none';$('#joy').style.display=ape?'block':'none';
+document.querySelectorAll('.pad:not(#ape):not(#voo)').forEach(e=>e.style.display=ape?'none':'flex');for(const k of['w','a','s','d','shift',' '])K[k]=0;soltaJoy();$('#vel').hidden=!!ape}
+// empurra o ponto para fora do retângulo de um carro
+function foraDoCarro(p,cx,cz,ch,hl,hw){const c=Math.cos(ch),s_=Math.sin(ch),dx=p.x-cx,dz=p.z-cz;let lx=dx*c-dz*s_,lz=dx*s_+dz*c;const a=hw+.35,b=hl+.35;if(Math.abs(lx)>=a||Math.abs(lz)>=b)return;
+if(a-Math.abs(lx)<b-Math.abs(lz))lx=a*(Math.sign(lx)||1);else lz=b*(Math.sign(lz)||1);p.x=cx+lx*c+lz*s_;p.z=cz-lx*s_+lz*c}
+function bateuObstaculo(px,pz){const gx=Math.floor(px/8),gz=Math.floor(pz/8);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(const o of grade2.get(chave(gx+i,gz+j))||[])if(!(o.q&&o.q.quebrado)&&Math.hypot(o.x-px,o.z-pz)<o.r+.3)return true;return false}
+const fundoDemais=(px,pz)=>solo(px,pz)<nivel(px,pz)-.9;
+function sairOuEntrar(){
+if(ape){if(Math.hypot(ape.x-x,ape.z-z)>car.userData.hl+2){avisa('Chegue mais perto do carro');return}ape=null;boneco.visible=false;rotulos();return}
+if(veic){avisa('Só dá para descer dos carros');return}
+if(Math.hypot(vx,vz)>2){avisa('Pare o carro para descer');return}
+const d=car.userData.hw+.7,c=Math.cos(h),s_=Math.sin(h);
+// lado do motorista primeiro, depois o passageiro e a traseira
+for(const[px,pz]of[[x+c*d,z-s_*d],[x-c*d,z+s_*d],[x-s_*(car.userData.hl+.8),z-c*(car.userData.hl+.8)]]){if(bateuObstaculo(px,pz)||fundoDemais(px,pz))continue;
+ape={x:px,z:pz,h,cam:h,soco:0,nada:false,t:0,y:solo(px,pz),vy:0,passo:0};vx=vz=0;boneco.visible=true;rotulos();return}
+avisa('Não há espaço para descer aqui')}
+function anda(dt){// o personagem vira e anda para onde o analógico aponta, em relação à câmera
+let lado=joy.x+(K.d?1:0)-(K.a?1:0),frente_=-joy.y+(K.w?1:0)-(K.s?1:0),forca=Math.min(1,Math.hypot(lado,frente_));
+const fundo_=solo(ape.x,ape.z),agua=nivel(ape.x,ape.z),nada_=fundo_<-.35&&agua-fundo_>1&&ape.y<agua-.2;
+const corre=K.shift,v=forca<.12?0:forca*(nada_?(corre?4.2:2.4):(corre?7.5:3.8));ape.t+=dt;ape.nada=nada_;ape.soco=Math.max(0,ape.soco-dt);
+if(v){const quer=ape.cam-Math.atan2(lado,frente_),dif=Math.atan2(Math.sin(quer-ape.h),Math.cos(quer-ape.h));ape.h+=dif*Math.min(1,dt*(nada_?6:14))}
+if(!nada_&&K[' ']&&ape.y<=fundo_+.05)ape.vy=6;
+const antes={x:ape.x,z:ape.z},p={x:ape.x+Math.sin(ape.h)*v*dt,z:ape.z+Math.cos(ape.h)*v*dt};
+// testa um eixo de cada vez para deslizar nas paredes
+for(const k of['x','z']){const q={x:ape.x,z:ape.z};q[k]=p[k];if(!bateuObstaculo(q.x,q.z))ape[k]=q[k]}
+if(!nada_)foraDoCarro(ape,x,z,h,car.userData.hl,car.userData.hw);for(const t of transito)foraDoCarro(ape,t.x,t.z,t.h,2.2,1);limite(ape);
+const chao_=solo(ape.x,ape.z),sup=nivel(ape.x,ape.z);
+if(nada_){const alvo_=sup-(v?.3:1.35);ape.y+=(Math.max(alvo_,chao_)-ape.y)*Math.min(1,dt*8);ape.vy=0;if(v&&Math.random()<dt*25)solta(ape.x,sup+.1,ape.z,'#e8f6ff',3)}
+else{ape.vy-=16*dt;ape.y+=ape.vy*dt;if(ape.y<=chao_){ape.y=chao_;ape.vy=0}}
+// ----- animações -----
+const andou=Math.hypot(ape.x-antes.x,ape.z-antes.z),mexe=andou>.001,correndo=mexe&&corre&&!nada_,noAr_=!nada_&&ape.y>chao_+.15;
+ape.passo+=andou*(correndo?1.5:2.6);const q=Math.sin(ape.passo),co=Math.cos(ape.passo),t=ape.t;
+let incl=0,sobe=0,recuo=0;
+for(const{perna,joelho,braco,cot,l}of membros){let pr=0,jr=0,br=0,cr=-.15,bz=l*.06;
+if(nada_&&mexe){const b=(t*(corre?7:4.5)+(l>0?Math.PI:0))%(Math.PI*2);br=-b;cr=-.3;bz=l*.2;pr=Math.sin(t*11+(l>0?Math.PI:0))*.4;jr=.25}
+else if(nada_){br=-.7+Math.sin(t*3)*.25;cr=-.8;bz=l*(.8+Math.sin(t*3)*.25);pr=Math.sin(t*4+(l>0?Math.PI:0))*.5;jr=.7}
+else if(noAr_){pr=l<0?-.9:.3;jr=1.2;br=-2.2;cr=-.5}
+else if(correndo){pr=-q*l*1.05;jr=.25+Math.max(0,co*l)*1.7;br=q*l*1.2;cr=-1.55}
+else if(mexe){pr=-q*l*.6;jr=Math.max(0,co*l)*.8;br=q*l*.5;cr=-.3}
+else br=Math.sin(t*1.8)*.04;
+if(ape.soco>0&&l<0){const f=Math.sin((1-ape.soco/.4)*Math.PI);br=-1.6*f;cr=-1.7*(1-f);bz=0}
+perna.rotation.x=pr;joelho.rotation.x=jr;braco.rotation.set(br,0,bz);cot.rotation.x=cr}
+if(nada_&&mexe){incl=1.35;recuo=1}else if(correndo){incl=.24;sobe=Math.abs(co)*.12}else if(mexe)sobe=Math.abs(co)*.04;
+boneco.position.set(ape.x-Math.sin(ape.h)*recuo,ape.y+sobe,ape.z-Math.cos(ape.h)*recuo);boneco.rotation.set(incl,ape.h,nada_&&mexe?Math.sin(t*(corre?7:4.5))*.18:0)}
+function zera(){ape=null;boneco.visible=false;rotulos();if(window.restaura){restaura();yc=null;afunda=0;arf=rol=0}x=-1.9;z=0;h=0;vx=vz=0;tv=0;meio=false;if(veic)partida()}
 function som(){if(ac){ac.resume();return}try{ac=new AudioContext();osc=ac.createOscillator();osc.type='sawtooth';const f=ac.createBiquadFilter();f.frequency.value=600;gan=ac.createGain();gan.gain.value=0;osc.connect(f).connect(gan).connect(ac.destination);osc.start()}catch(e){}}
 function modo(j){joga=j;$('#gar').style.display=j?'none':'';$('#hud').style.display=j?'block':'none';$('h1').hidden=j;zera();if(j)som();else if(gan)gan.gain.value=0}
-function acao(a){if(a=='c')cam=1-cam;if(a=='l')luz=!luz;if(a=='g')modo(false);if(a=='n'){noite=!noite;luz=noite;const c=noite?0x06050c:0x8fc1ee;S.background.set(c);S.fog.color.set(c);sol.intensity=noite?.03:1;hemi.intensity=noite?.06:.6;R.toneMappingExposure=noite?.65:1;S.traverse(o=>{if(o.material&&o.material.envMapIntensity!==undefined)o.material.envMapIntensity=(noite?.3:1)*(o.material.userData.env??1)})}}
+function acao(a){if(a=='c')cam=1-cam;if(a=='f')sairOuEntrar();if(a=='e')soco();if(a=='l')luz=!luz;if(a=='g')modo(false);if(a=='n'){noite=!noite;luz=noite;const c=noite?0x06050c:0x8fc1ee;S.background.set(c);S.fog.color.set(c);sol.intensity=noite?.03:1;hemi.intensity=noite?.06:.6;R.toneMappingExposure=noite?.65:1;S.traverse(o=>{if(o.material&&o.material.envMapIntensity!==undefined)o.material.envMapIntensity=(noite?.3:1)*(o.material.userData.env??1)})}}
 const K={},mapa={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d'};
 addEventListener('keydown',e=>{if(!joga)return;const k=e.key.toLowerCase();if(k==' '||mapa[k])e.preventDefault();K[mapa[k]||k]=1;if(!e.repeat){acao(k);if(k=='r')zera()}});
 addEventListener('keyup',e=>{const k=e.key.toLowerCase();K[mapa[k]||k]=0});addEventListener('blur',()=>{for(const k in K)K[k]=0});
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);K[b.dataset.k]=1};b.onpointerup=b.onpointercancel=()=>K[b.dataset.k]=0});
 document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{acao(b.dataset.a);b.blur()});
+$('#soco').onpointerdown=soco;
 $('#go').onclick=()=>{$('#go').blur();modo(true)};
 // ===== MODELOS DETALHADOS DOS VEÍCULOS =====
 const MV={branco:std(0xf4f6f8,.25,.45),preto:std(0x14161b,.55,.3),metal:std(0xb9c0ca,.25,.9),pneu:std(0x0c0c0e,.95),couro:std(0x1d1d22,.8),vidro:std(0x1b3a55,.05,.9,{transparent:true,opacity:.6}),
@@ -395,7 +478,7 @@ const solo=(x,z)=>{const r=distRua(x,z);if(r<8)return altura(x,z)+.06;if(noCais(
 if(noLago(x,z))return-.012-Math.min(4,distP(LAGO,U(x),V(z))*.35);const s=beira(x,z);if(s<-6)return altura(x,z);
 const y=alturaAreia(x,z);if(s<=0)return Math.max(altura(x,z),y===null?0:y);if(y!==null)return y;
 const u=U(x),v=V(z);return v>365&&u>262&&u<368?-5:Math.max(-5,.005-Math.max(0,s-5)*.29)};
-const nivel=(x,z)=>{if(noLago(x,z))return-.012;const t=performance.now()/1000;return-.9+.42*Math.sin((x*.8+z*.6)*.17+t*1.5)+.24*Math.sin((x*.97-z*.24)*.29+t*2.1)+.14*Math.sin((-x*.35+z*.94)*.43+t*2.6)};
+let ampMar=()=>1;const nivel=(x,z)=>{if(noLago(x,z))return-.012;const t=performance.now()/1000;return-.9+ampMar(x,z)*(.55*Math.sin((x*.8+z*.6)*.11+t*1.3)+.3*Math.sin((x*.97-z*.24)*.21+t*1.8)+.14*Math.sin((-x*.35+z*.94)*.43+t*2.6))};
 let yc=null,vy=0,noAr=false,afunda=0,arf=0,rol=0,chaoAnt=0;
 function terreno(dt){const u=car.userData,s=Math.sin(h),c=Math.cos(h),hl=u.hl*.75,hw=u.hw*.85,p=(a,b)=>solo(x+s*a+c*b,z+c*a-s*b);
 const fe=p(hl,hw),fd=p(hl,-hw),te=p(-hl,hw),td=p(-hl,-hw),base=(fe+fd+te+td)/4;
@@ -410,7 +493,7 @@ chaoAnt=base;noAr=yc>base+.12;
 const k=1-Math.exp(-dt*(noAr?1:14)),a1=-Math.atan2((fe+fd-te-td)/2,hl*2),r1=Math.atan2((fe+te-fd-td)/2,hw*2);
 if(!noAr){arf+=(a1-arf)*k;rol+=(r1-rol)*k}
 // ladeira: o peso puxa o carro morro abaixo
-if(!noAr&&Math.abs(arf)>.03){const g=9.8*Math.sin(arf)*dt;vx+=s*g;vz+=c*g}
+if(!ape&&!noAr&&Math.abs(arf)>.03){const g=9.8*Math.sin(arf)*dt;vx+=s*g;vz+=c*g}
 car.position.set(x,yc,z);car.rotation.order='YXZ';car.rotation.set(arf,h,rol);
 if(afunda>5)volta_pra_rua()}
 function volta_pra_rua(){let d=1e9,q,a;for(const r of[volta,...vias])for(let i=1;i<r.length;i++){const e=(r[i][0]-x)**2+(r[i][1]-z)**2;if(e<d){d=e;q=r[i];a=r[i-1]}}
@@ -428,6 +511,7 @@ if(t.solto>0){t.solto-=dt;t.vx*=1-dt*1.5;t.vz*=1-dt*1.5;if(t.solto<=0){const P_=
 let gap=1e9;for(const o of transito){if(o==t||o.cv!=t.cv||o.s!=t.s)continue;const f=((o.u-t.u)*t.s+1)%1*t.cv.len;if(f<gap)gap=f}
 const fx=Math.sin(t.h),fz=Math.cos(t.h),ex=x-t.x,ez=z-t.z,fr=ex*fx+ez*fz;if(fr>0&&fr<gap&&Math.abs(ex*fz-ez*fx)<2.4)gap=fr;
 for(let j=0,me=transito.indexOf(t);j<me;j++){const o=transito[j];if(o.cv==t.cv)continue;const ox=o.x-t.x,oz=o.z-t.z,f_=ox*fx+oz*fz;if(f_>2&&f_<gap&&f_<18&&Math.abs(ox*fz-oz*fx)<3)gap=f_}
+if(ape){const ax=ape.x-t.x,az=ape.z-t.z,fa=ax*fx+az*fz;if(fa>0&&fa<gap&&Math.abs(ax*fz-az*fx)<2)gap=fa}
 vira(t,dt);
 for(const s of sinais){if(s.est==2||t.cv!=curva)continue;const f=((s.u-t.u)*t.s+1)%1*LEN-9;if(f>0&&f<45&&f+6<gap)gap=f+6}
 const alvo=Math.min(t.v,Math.sqrt(12*Math.max(0,gap-6.5)));t.vel+=Math.max(-16*dt,Math.min(4*dt,alvo-t.vel));t.u+=t.s*t.vel*dt/t.cv.len;if(t.cv==curva)t.u=(t.u+1)%1;else if(t.u>1||t.u<0){t.u=Math.max(0,Math.min(1,t.u));t.s*=-1;t.d*=-1}
@@ -505,11 +589,13 @@ const distRua_=(x,z)=>iEixo(x,z,-1)<9;
 function vida(agora,dt){const s=agora/1000;if(agora-ultimo>90){ultimo=agora;telas.forEach(v=>quadroTV(v,s))}
 const luz_=noite?.5:1;partes.forEach(q=>q.o.material.color.setScalar(luz_));guarda.material.color.setScalar(luz_);vitTipos.forEach(m=>m.color.setScalar(noite?.95:.8));
 gente.forEach((p,i)=>{if(!p.c||Math.hypot(p.px-x,p.pz-z)>290){const o=sorteia(x,z,p.c?120:8,270);if(o)[p.c,p.u]=o}p.c=p.c||curva;
-p.u+=p.s*p.v*dt/(p.c.len||LEN);if(p.u>1||p.u<0){p.u=Math.max(0,Math.min(1,p.u));p.s*=-1}const c=p.c.getPointAt(p.u),t=p.c.getTangentAt(p.u),d_=Math.sign(p.d)*10.4;let px=c.x+t.z*d_,pz=c.z-t.x*d_;p.px=px;p.pz=pz;const narua=distRua_(px,pz);
-const ax=px-x,az=pz-z,dist=Math.hypot(ax,az)||1;if(dist<3.8){px=x+ax/dist*3.8;pz=z+az/dist*3.8}
-base.position.set(px,0,pz);base.rotation.y=Math.atan2(t.x*p.s,t.z*p.s);base.scale.setScalar(p.alt);base.updateMatrix();
-const passo=Math.sin(s*p.v*4.5+p.fase),perto_=dist<260&&!narua;
-for(const q of partes){if(!perto_){q.o.setMatrixAt(i,nada);continue}osso.position.set(...q.pos);osso.rotation.x=q.giro?q.giro*passo:0;osso.updateMatrix();q.o.setMatrixAt(i,mm.multiplyMatrices(base.matrix,osso.matrix))}
+if(!p.q)p.u+=p.s*p.v*dt/(p.c.len||LEN);if(p.u>1||p.u<0){p.u=Math.max(0,Math.min(1,p.u));p.s*=-1}const c=p.c.getPointAt(p.u),t=p.c.getTangentAt(p.u),d_=Math.sign(p.d)*10.4;let px=c.x+t.z*d_,pz=c.z-t.x*d_;p.px=px;p.pz=pz;const narua=distRua_(px,pz);
+p.ox=(p.ox||0)*(1-dt*.5);p.oz=(p.oz||0)*(1-dt*.5);const bx=px,bz=pz;px+=p.ox;pz+=p.oz;const dist=Math.hypot(px-x,pz-z);
+if(joga&&!p.q&&dist<30)toca(p,px,solo(px,pz),pz);
+let q_=p.q&&caindo(p,dt);if(q_){px=q_.x;pz=q_.z;p.ox=px-bx;p.oz=pz-bz;if(q_.t<=0)p.q=q_=null}p.px=px;p.pz=pz;
+base.rotation.order='YXZ';base.position.set(px,q_?q_.y:0,pz);base.rotation.set(q_?q_.giro:0,q_?q_.h:Math.atan2(t.x*p.s,t.z*p.s),0);base.scale.setScalar(p.alt);base.updateMatrix();
+const passo=Math.sin(s*p.v*4.5+p.fase),perto_=dist<260&&(!narua||!!q_||Math.hypot(p.ox,p.oz)>.5);
+for(const q of partes){if(!perto_){q.o.setMatrixAt(i,nada);continue}osso.position.set(...q.pos);osso.rotation.x=q.giro?q.giro*(q_?.6:passo):0;osso.updateMatrix();q.o.setMatrixAt(i,mm.multiplyMatrices(base.matrix,osso.matrix))}
 guarda.setMatrixAt(i,perto_&&chove&&i%3==0?base.matrix:nada)});
 partes.forEach(q=>q.o.instanceMatrix.needsUpdate=true);guarda.instanceMatrix.needsUpdate=true}
 // ===== CHUVA, REFLEXO, LUZES E PRAIA =====
@@ -649,6 +735,8 @@ let fx=Math.sin(h),fz=Math.cos(h),vf=vx*fx+vz*fz,vl=vx*fz-vz*fx;
 if(joga&&veic){pilota(dt);fisica(dt);const k_=Math.abs(vx*Math.sin(h)+vz*Math.cos(h))*3.6;
 $('#vel').innerHTML=`${k_|0} <small>km/h</small>`;$('#info').textContent=(veic=='jet'?'':`Altura ${Math.max(0,yc-Math.max(solo(x,z),-.9))|0} m\n`)+`Dano ${car.userData.dano|0}%`;
 if(osc){osc.frequency.value=veic=='heli'?45+Math.abs(sobe_):veic=='aviao'?70+k_*.35:90+k_;gan.gain.value=veic=='heli'||K.w?.09:.05}}
+else if(joga&&ape){anda(dt);st=0;const f_=Math.exp(-dt*6);vx*=f_;vz*=f_;if(Math.hypot(vx,vz)<.3)vx=vz=0;vf=0;fisica(dt);
+$('#info').textContent=`${ape.nada?'Nadando':'A pé'}\nCarro a ${Math.hypot(ape.x-x,ape.z-z)|0} m`;if(gan)gan.gain.value=0}
 else if(joga){let perto=0,d=1e9;pts.forEach((p,i)=>{const q=(p.x-x)**2+(p.z-z)**2;if(q<d){d=q;perto=i}});const fora=d>81&&!naRua(x,z);
 st+=((K.a?1:0)-(K.d?1:0)-st)*Math.min(1,dt*6);
 if(K.w)vf+=acel*(1-Math.max(vf,0)/(vmax/3.6))*dt;if(K.s)vf-=(vf>0?28:6)*dt;vf=Math.max(vf,-12);vf*=1-dt*(fora?.6:.04);
@@ -659,16 +747,19 @@ const kmh=Math.abs(vf)*3.6,m=Math.min(5,Math.floor(kmh/60)),rpm=(kmh-m*60)/60;
 $('#vel').innerHTML=`${kmh|0} <small>km/h, ${vf<-.5?'ré':m+1+'ª'}</small>`;$('#info').textContent=`Dano ${car.userData.dano|0}%`;
 if(osc){osc.frequency.value=tom*(1+Math.min(rpm,1)*1.6+m*.15);gan.gain.value=K.w?.09:.04}}
 particulas(dt);if(joga){if(veic){car.position.set(x,yc,z);car.rotation.order='YXZ';car.rotation.set(arf,h,rol)}else terreno(dt)}girar(dt);voa(dt);const ay=yc===null?0:yc;rodas.forEach(q=>q.rotation.x+=vf*dt/.38);frente.forEach(q=>q.rotation.y=st*.45);volante.rotation.z=-st*1.6;
-if(joga){const u=car.userData;u.rv+=st*Math.min(Math.abs(vf),40)*.16*dt;u.pv+=((K.s&&vf>1?2.2:0)-(K.w?1:0))*dt}mola(car,dt);
-farol.emissiveIntensity=luz?2:.15;lant.emissiveIntensity=K.s?2.5:luz?.8:.2;car.children.forEach(o=>{if(o.isSpotLight)o.intensity=luz?2.5:0;if(o.userData.feixe)o.visible=luz&&noite});
+if(joga&&!ape){const u=car.userData;u.rv+=st*Math.min(Math.abs(vf),40)*.16*dt;u.pv+=((K.s&&vf>1?2.2:0)-(K.w?1:0))*dt}mola(car,dt);
+farol.emissiveIntensity=luz?2:.15;lant.emissiveIntensity=K.s&&!ape?2.5:luz?.8:.2;car.children.forEach(o=>{if(o.isSpotLight)o.intensity=luz?2.5:0;if(o.userData.feixe)o.visible=luz&&noite});
+if(avisoT>0){avisoT-=dt;if(joga)$('#info').textContent+='\n'+aviso}
+const doCarro=[x,z,h,yc];if(ape){x=ape.x;z=ape.z;h=ape.h;yc=ape.y}
 fx=Math.sin(h);fz=Math.cos(h);
 if(!joga){const t=agora*.0002,D=veic&&veic!='jet'?(C.aspect<1?13.8:11):C.aspect<1?11:7.5;C.position.set(Math.sin(t)*D,2.8,Math.cos(t)*D);C.lookAt(0,C.aspect<1?-.6:.2,0)}
+else if(ape){const cx=Math.sin(ape.cam),cz=Math.cos(ape.cam);C.position.lerp(cp.set(x-cx*4.8,Math.max(ape.nada?nivel(x,z)-.3:ape.y,solo(x-cx*4.8,z-cz*4.8))+2.6,z-cz*4.8),1-Math.exp(-dt*10));C.lookAt(x,(ape.nada?nivel(x,z)-.6:ape.y)+1.4,z)}
 else if(veic){const d_=veic=='jet'?7:14,b_=cam?.55:1;C.position.lerp(cp.set(x-fx*d_*b_,Math.max(ay+(veic=='jet'?2.8:4.5)*b_+.6,solo(x-fx*d_,z-fz*d_)+2),z-fz*d_*b_),1-Math.exp(-dt*8));C.lookAt(x+fx*8,ay+1.2,z+fz*8)}
 else if(cam){corpo.updateWorldMatrix(true,false);corpo.localToWorld(cp.set(.4,1.38,r-.15));C.position.copy(cp);C.lookAt(corpo.localToWorld(alvo.set(.4,1.05,r+8)))}
 else{C.position.lerp(cp.set(x-fx*7,Math.max(ay,altura(x-fx*7,z-fz*7),-.3)+2.9,z-fz*7),1-Math.exp(-dt*7));C.lookAt(x+fx*9,altura(x+fx*9,z+fz*9)*.5+Math.max(ay,-.6)*.5+1.3,z+fz*9)}
 sol.position.set(x+20,35,z+10);sol.target.position.set(x,0,z);esp.visible=verniz.visible=!joga;feixes.visible=noite;lamp.emissiveIntensity=noite?3:.6;predios.forEach(m=>m.emissiveIntensity=noite?1.1:.18);grade.uniforms.sat.value=noite?1.45:1.22;grade.uniforms.con.value=noite?1.12:1.08;transito.forEach(t=>{t.c.visible=joga&&Math.hypot(t.x-x,t.z-z)<400;t.fs.forEach(o=>o.visible=noite)});ads.forEach(m=>m.color.setScalar(noite?1.3:.73));bloom.strength=noite?1:.35;cenaExtra(agora,dt);
 if(joga)vidaPraia(agora/1000,dt);const cena=joga?S:GAR;comp.passes[0].scene=cena;if(car.parent!==cena){if(car.parent)car.parent.remove(car);cena.add(car)}
-car.scale.setScalar(!joga&&veic=='aviao'?.8:1);if(!joga){car.position.set(0,0,0);car.rotation.set(0,0,0);bloom.strength=.45}R.toneMappingExposure=joga&&noite?.65:1;comp.render()}
+car.scale.setScalar(!joga&&veic=='aviao'?.8:1);if(!joga){car.position.set(0,0,0);car.rotation.set(0,0,0);bloom.strength=.45}R.toneMappingExposure=joga&&noite?.65:1;comp.render();if(ape)[x,z,h,yc]=doCarro}
 tinta.color.set('#d8232a').convertSRGBToLinear();
 $('#chuva').onclick=e=>{chove=!chove;molha.material.uniforms.color.value.setScalar(chove?.47:.2);e.target.blur()};
 // ===== RELEVO COM TEXTURAS DO POLY HAVEN (CC0) =====
@@ -702,10 +793,14 @@ const tx=(c,cor)=>{const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrappi
 Object.assign(areiaM,{map:tx(c1,true),bumpMap:tx(c2),bumpScale:.11});}
 areiaM.color.set(0xffffff);
 // altura das ondas: a mesma conta vale para o mar e para a espuma na areia
-const MAR=`uniform float t;
-float mar(vec2 p){float f=1.-smoothstep(90.,320.,distance(p,cameraPosition.xz));
-return f*(.42*sin(dot(p,vec2(.8,.6))*.17+t*1.5)+.24*sin(dot(p,vec2(.97,-.24))*.29+t*2.1)+.14*sin(dot(p,vec2(-.35,.94))*.43+t*2.6));}`;
-areiaM.onBeforeCompile=sh=>{sh.uniforms.t=tAgua;sh.vertexShader='varying vec3 wA;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwA=(modelMatrix*vec4(transformed,1.)).xyz;');
+const costaM=(()=>{const c=document.createElement('canvas');c.width=530;c.height=481;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,530,481);g.lineJoin='round';g.beginPath();COSTA.forEach((p,i)=>g[i?'lineTo':'moveTo'](...p));g.closePath();
+g.fillStyle='#fff';g.fill();g.strokeStyle='rgba(255,255,255,.3)';for(const l of[60,50,40,32,24,16,10]){g.lineWidth=l;g.stroke()}
+const d=g.getImageData(0,0,530,481).data;ampMar=(x,z)=>{const a=Math.round(U(x)),b=Math.round(V(z)),m=a<0||b<0||a>=530||b>=481?0:d[(b*530+a)*4]/255;return 1+1.6*(1-m)};return new T.CanvasTexture(c)})();
+const MAR=`uniform float t;uniform sampler2D longe;
+float mar(vec2 p){float f=1.-smoothstep(160.,500.,distance(p,cameraPosition.xz));
+float amp=1.+1.6*(1.-texture2D(longe,vec2((262.-p.x/5.)/530.,1.-(300.-p.y/5.)/481.)).r);
+return f*amp*(.55*sin(dot(p,vec2(.8,.6))*.11+t*1.3)+.3*sin(dot(p,vec2(.97,-.24))*.21+t*1.8)+.14*sin(dot(p,vec2(-.35,.94))*.43+t*2.6));}`;
+areiaM.onBeforeCompile=sh=>{sh.uniforms.t=tAgua;sh.uniforms.longe={value:costaM};sh.vertexShader='varying vec3 wA;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwA=(modelMatrix*vec4(transformed,1.)).xyz;');
 sh.fragmentShader='varying vec3 wA;\n'+MAR+'\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
 float acima=wA.y-(-.9+mar(wA.xz));
 diffuseColor.rgb*=.94+.1*sin(wA.x*.071+sin(wA.z*.053)*2.)*sin(wA.z*.093);
@@ -720,13 +815,13 @@ g.putImageData(d,0,0);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWra
 const tAgua={value:0},noiteAgua={value:0};
 const mapaRaso=(()=>{const c=document.createElement('canvas');c.width=530;c.height=481;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,530,481);g.lineJoin='round';g.beginPath();COSTA.forEach((p,i)=>g[i?'lineTo':'moveTo'](...p));g.closePath();
 for(const l of[56,50,44,38,32,27,22,18]){g.lineWidth=l;g.strokeStyle='rgba(255,255,255,.2)';g.stroke()}return new T.CanvasTexture(c)})();
-const agua_=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,uniforms:{t:tAgua,n:noiteAgua,h:{value:ondasT},costa:{value:mapaRaso}},vertexShader:MAR+`varying vec3 w;varying float cr;void main(){vec4 p=modelMatrix*vec4(position,1.);cr=0.;if(p.y<-.5){cr=mar(p.xz);p.y+=cr;}w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+const agua_=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,uniforms:{longe:{value:costaM},t:tAgua,n:noiteAgua,h:{value:ondasT},costa:{value:mapaRaso}},vertexShader:MAR+`varying vec3 w;varying float cr;void main(){vec4 p=modelMatrix*vec4(position,1.);cr=0.;if(p.y<-.5){cr=mar(p.xz);p.y+=cr;}w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
 fragmentShader:`uniform float t,n;uniform sampler2D h,costa;varying vec3 w;varying float cr;
 float alt_(vec2 p){return texture2D(h,p/47.+t*vec2(.018,.011)).r+texture2D(h,p/19.-t*vec2(.021,-.033)).r*.6;}
 vec2 onda(vec2 p,vec2 d,float f,float v,float a){return d*cos(dot(p,d)*f+t*v)*a;}
 void main(){vec2 p=w.xz;float dist=length(cameraPosition-w);
 vec2 g=onda(p,vec2(.8,.6),.11,1.1,.09)+onda(p,vec2(-.5,.866),.23,1.7,.07)+onda(p,vec2(.96,-.28),.47,2.3,.05)+onda(p,vec2(.2,-.98),.93,3.1,.04)+onda(p,vec2(-.9,-.43),1.9,4.3,.025);
-float a0=alt_(p);g=g*.5+vec2(alt_(p+vec2(.6,0.))-a0,alt_(p+vec2(0.,.6))-a0)*1.6;g+=(1.-smoothstep(90.,320.,dist))*step(w.y,-.05)*(vec2(.8,.6)*.071*cos(dot(p,vec2(.8,.6))*.17+t*1.5)+vec2(.97,-.24)*.07*cos(dot(p,vec2(.97,-.24))*.29+t*2.1)+vec2(-.35,.94)*.06*cos(dot(p,vec2(-.35,.94))*.43+t*2.6));g/=1.+dist*.004;vec3 N=normalize(vec3(-g.x,1.,-g.y)),V=normalize(cameraPosition-w),R=reflect(-V,N);
+float a0=alt_(p);g=g*.5+vec2(alt_(p+vec2(.6,0.))-a0,alt_(p+vec2(0.,.6))-a0)*1.6;g+=(1.-smoothstep(90.,320.,dist))*step(w.y,-.05)*(vec2(.8,.6)*.14*cos(dot(p,vec2(.8,.6))*.11+t*1.3)+vec2(.97,-.24)*.14*cos(dot(p,vec2(.97,-.24))*.21+t*1.8)+vec2(-.35,.94)*.06*cos(dot(p,vec2(-.35,.94))*.43+t*2.6));g/=1.+dist*.004;vec3 N=normalize(vec3(-g.x,1.,-g.y)),V=normalize(cameraPosition-w),R=reflect(-V,N);
 float fr=.03+.97*pow(1.-max(dot(N,V),0.),5.);
 vec3 ceu=mix(vec3(.45,.62,.8),vec3(.07,.22,.55),clamp(R.y*1.6,0.,1.)),fundo=vec3(.004,.07,.11)+vec3(0.,.035,.03)*max(dot(N,normalize(vec3(.5,.6,.3))),0.);
 vec3 c=mix(fundo,ceu,fr)+vec3(1.,.86,.6)*pow(max(dot(R,normalize(vec3(.45,.55,.25))),0.),220.)*2.5;
@@ -737,7 +832,7 @@ float raso=w.y<-.05?texture2D(costa,vec2((262.-p.x/5.)/530.,1.-(300.-p.y/5.)/481
 c=mix(c,mix(vec3(.0,.16,.2),vec3(.08,.42,.36),raso)+ceu*fr,smoothstep(.1,.85,raso)*.75);
 float linha=smoothstep(.72,.98,sin(raso*34.+t*1.8+a0*2.5));
 c=mix(c,vec3(.82,.92,.93),linha*smoothstep(.55,.95,raso)*smoothstep(.35,.9,a0)*.85);
-c+=vec3(0.,.06,.07)*smoothstep(-.1,.7,cr);c=mix(c,vec3(.8,.88,.9),smoothstep(.48,.75,cr)*smoothstep(.45,1.,a0));c*=mix(1.,.07,n);vec3 nev=mix(vec3(.275,.51,.83),vec3(.002,.0015,.004),n);
+c+=vec3(0.,.06,.07)*smoothstep(-.1,.7,cr);c=mix(c,vec3(.8,.88,.9),smoothstep(.75,1.5,cr)*smoothstep(.45,1.,a0));c*=mix(1.,.07,n);vec3 nev=mix(vec3(.275,.51,.83),vec3(.002,.0015,.004),n);
 gl_FragColor=vec4(mix(c,nev,smoothstep(200.,1400.,dist)),mix(1.,.62,smoothstep(.25,.8,raso)*(1.-smoothstep(150.,500.,dist))));}`});
 {const G=new T.PlaneGeometry(2,2,180,180),p=G.attributes.position,abre=v=>Math.sign(v)*(Math.abs(v)*180+Math.pow(Math.abs(v),4)*1820);
 for(let i=0;i<p.count;i++)p.setXY(i,abre(p.getX(i)),abre(p.getY(i)));G.rotateX(-Math.PI/2);chao.geometry=G;chao.rotation.set(0,0,0);chao.position.y=-.9;chao.frustumCulled=false}
@@ -792,17 +887,18 @@ vidaPraia=(s,dt)=>{
 for(const b of barcos){b.u=(b.u+b.v*dt)%1;const p=b.r.getPointAt(b.u);b.g.visible=Math.hypot(p.x-C.position.x,p.z-C.position.z)<900;const t=b.r.getTangentAt(b.u);b.g.position.set(p.x,nivel(p.x,p.z)*.6-.45,p.z);b.g.rotation.set(Math.sin(s*1.5+p.x)*.04,Math.atan2(t.x,t.z),Math.sin(s*1.9+p.z)*.06)}
 for(const a of avioes){for(const[o,e]of a.giro)o.rotation[e]+=dt*30;a.a+=a.s*45/a.raio*dt;const x_=Math.cos(a.a)*a.raio,z_=200+Math.sin(a.a)*a.raio;a.g.position.set(x_,a.alt,z_);a.g.rotation.set(0,Math.atan2(-Math.sin(a.a)*a.s,Math.cos(a.a)*a.s),.18*a.s)}
 let n=0;if(!chove)for(const p of banhistas){if(n>=MAX)break;if(Math.hypot(p.x-C.position.x,p.z-C.position.z)>300)continue;
-// saem da frente do carro
-const ex=p.x+p.dx-x,ez=p.z+p.dz-z,d=Math.hypot(ex,ez)||1;if(d<5){p.dx+=ex/d*(5-d);p.dz+=ez/d*(5-d)}else{p.dx*=1-dt*.4;p.dz*=1-dt*.4}
+p.dx*=1-dt*.4;p.dz*=1-dt*.4;
 let px=p.x+p.dx,pz=p.z+p.dz,h_=p.h,py,rx=0,perna=0,braco=0,abre=.12,braco2=null;const fase=s*.35+p.f;
 if(p.tipo=='andando'||p.tipo=='nadando'){const m=Math.sin(fase*(p.tipo=='nadando'?.6:1));px+=p.ax*m;pz+=p.az*m;if(Math.cos(fase*(p.tipo=='nadando'?.6:1))<0)h_+=Math.PI}
 if(p.tipo=='andando'){const q=Math.sin(s*5+p.f);py=solo(px,pz);perna=q*.55;braco=-q*.45}
 else if(p.tipo=='nadando'){rx=1.45;py=nivel(px,pz)-.06;px-=Math.sin(h_)*1.1;pz-=Math.cos(h_)*1.1;perna=Math.sin(s*9+p.f)*.35;braco=-((s*3.2+p.f)%6.283);braco2=braco-3.14}
 else if(p.tipo=='sentado'){py=solo(px,pz)-.68;perna=-1.5;braco=-.5+Math.sin(s+p.f)*.1}
 else{rx=-1.5708;py=solo(px,pz)+.22}
+if(joga&&!p.q&&p.tipo!='nadando'&&Math.hypot(px-x,pz-z)<30)toca(p,px,solo(px,pz),pz);
+if(p.q){const q=caindo(p,dt);p.dx+=q.x-px;p.dz+=q.z-pz;px=q.x;pz=q.z;py=q.y;rx=q.giro;h_=q.h;perna=.4;braco=-2.4;braco2=null;if(q.t<=0)p.q=null}
 raiz.position.set(px,py,pz);raiz.rotation.set(rx,h_,0);raiz.updateMatrix();
 poe_(tronco_,n,p,0,1.18,0);poe_(sunga,n,p,0,.86,0);poe_(cabeca,n,p,0,1.71,0);
-for(const k of[0,1]){const l=k?1:-1,andar=p.tipo=='andando'||p.tipo=='nadando';poe_(pernas,n*2+k,p,l*.11,.82,0,andar?perna*l:perna);poe_(bracos,n*2+k,p,l*.3,1.45,0,p.tipo=='nadando'?(k?braco:braco2):p.tipo=='andando'?braco*l:braco,l*abre)}
+for(const k of[0,1]){const l=k?1:-1,andar=p.tipo=='andando'||p.tipo=='nadando';poe_(pernas,n*2+k,p,l*.11,.82,0,andar?perna*l:perna);poe_(bracos,n*2+k,p,l*.3,1.45,0,p.tipo=='nadando'&&!p.q?(k?braco:braco2):p.tipo=='andando'?braco*l:braco,l*abre)}
 n++}
 for(const[o,m]of[[tronco_,1],[sunga,1],[cabeca,1],[pernas,2],[bracos,2]]){o.count=n*m;o.instanceMatrix.needsUpdate=true;o.instanceColor.needsUpdate=true}}}
 // árvores: tira as da rua e põe tronco nas outras
