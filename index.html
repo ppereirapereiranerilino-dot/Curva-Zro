@@ -384,10 +384,6 @@ if(typeof risco!='undefined')risco.visible=false;
 const naRua=(x,z)=>{const a=Math.round(x/10),b=Math.round(z/10);return[-1,0,1].some(i=>[-1,0,1].some(j=>malha.has((a+i)+','+(b+j))))};
 let MP=null;const livre=(x,z,max)=>{MP=MP||[...malha].map(k=>k.split(",").map(n=>n*10));let q=(max+14)**2;for(const[a,b]of MP){const e=(a-x)*(a-x)+(b-z)*(b-z);if(e<q)q=e}return Math.sqrt(q)-14};
 const rocha=std(0x7d6a55,1,0,{flatShading:true}),montes=[];
-for(const[u,v,r]of MONTES){const[x,z]=W(u,v),R_=livre(x,z,r*ESC);if(R_<30)continue;const G=new T.ConeGeometry(R_,R_*.85,13,6),p=G.attributes.position;
-for(let i=0;i<p.count;i++){const a=p.getX(i),b=p.getY(i),c=p.getZ(i),f=1+.22*Math.sin(a*.09+b*.13)*Math.cos(c*.11);p.setXYZ(i,a*f,b*(1+.12*Math.sin(a*.07+c*.05)),c*f)}
-G.computeVertexNormals();mesh(G,rocha,x,R_*.42,z);montes.push([x,z,R_*.9])}
-for(const[u,v,r]of[[380,185,9],[398,228,7],[418,190,8]]){const[x,z]=W(u,v),R_=livre(x,z,r*ESC);if(R_>10){mesh(new T.ConeGeometry(R_,R_*.45,10),std(0xc9a86c,1,0,{flatShading:true}),x,R_*.22,z);montes.push([x,z,R_*.85])}}
 const bl=(u,v,w,h,d,c,ry=0,y=h/2)=>{const[x,z]=W(u,v),o=mesh(new T.BoxGeometry(w,h,d),std(c,.8),x,y,z);o.rotation.y=ry;return o};
 bl(188,388,520,.06,40,0x24262b,-.38,0);for(let k=-6;k<=6;k++)bl(188+k*6.5*.93,388+k*6.5*.37,14,.04,2,0xffffff,-.38,.06);
 for(const[u,v,w,d]of[[180,362,70,28],[210,352,40,40],[222,366,50,22]]){bl(u,v,w,12,d,0xc9ccd2,-.38);const[x,z]=W(u,v);obst([x,0,z],Math.min(w,d)/2,'concreto')}
@@ -410,7 +406,7 @@ varios(new T.IcosahedronGeometry(4,0),0x2f5a2a,mata[0]);varios(new T.ConeGeometr
 varios(new T.BoxGeometry(6,4,5),0xd8cfc0,casas);varios(new T.ConeGeometry(4.6,2.6,4),0xa4503a,tetos);
 // serras: vários picos de rocha com mata no pé
 const picos=[],pes=[];for(const[u,v,r]of MONTES)for(let k=0;k<34;k++){const a=semente(u+k)*6.28,d=Math.sqrt(semente(v+k))*r*1.25,[x,z]=W(u+Math.cos(a)*d,v+Math.sin(a)*d*.8),R_=livre(x,z,95*(1-d/(r*1.7)));
-if(R_<14||!terra(x,z))continue;const alt=R_*(1+semente(k+u*v));picos.push([x,alt*.45,z,R_,alt,R_,a]);pes.push([x,R_*.16,z,R_*1.04,R_*.36,R_*1.04,a+1]);montes.push([x,z,R_*.85])}
+if(R_<14||!terra(x,z))continue;const alt=R_*(1+semente(k+u*v));picos.push([x,alt*.45,z,R_,alt,R_,a]);pes.push([x,R_*.16,z,R_*1.04,R_*.36,R_*1.04,a+1])}
 const G=new T.ConeGeometry(1,1,9,4),q=G.attributes.position;for(let i=0;i<q.count;i++){const a=q.getX(i),b=q.getY(i),c=q.getZ(i),f=1+.3*Math.sin(a*9+b*13)*Math.cos(c*11);q.setXYZ(i,a*f,b,c*f)}G.computeVertexNormals();
 
 // pedreira em degraus, contêineres, guindastes, navio e aviões
